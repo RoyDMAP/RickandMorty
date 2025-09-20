@@ -8,10 +8,10 @@
 import SwiftUI
 
 @main
-struct RickandMortyApp: App {
+struct RickAndMortyApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            CharactersView()
         }
     }
 }

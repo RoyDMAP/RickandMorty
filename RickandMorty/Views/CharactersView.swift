@@ -8,21 +8,26 @@
 import SwiftUI
 import Foundation
 
-import SwiftUI
-import Foundation
-
 struct CharactersView: View {
     @StateObject private var vm = CharactersVM()
     
     var body: some View {
         NavigationView {
             VStack {
+                // Pill Selector
+                PillSelector(selectedType: $vm.selectedContentType) { newType in
+                    Task {
+                        await vm.switchContentType(to: newType)
+                    }
+                }
+                .padding(.horizontal)
+                
                 // Search Bar
                 HStack {
                     Image(systemName: "magnifyingglass")
                         .foregroundColor(.secondary)
                     
-                    TextField("Search characters...", text: $vm.searchText)
+                    TextField(vm.selectedContentType.searchPlaceholder, text: $vm.searchText) // dynamic placeholder
                         .textFieldStyle(RoundedBorderTextFieldStyle())
                         .onSubmit {
                             Task {
@@ -53,27 +58,27 @@ struct CharactersView: View {
                         }
                 
                 case .loading:
-                    if vm.characters.isEmpty {
+                    if !vm.hasResults {
                         VStack {
                             ProgressView()
                                 .scaleEffect(1.2)
-                            Text("Loading characters...")
+                            Text("Loading \(vm.selectedContentType.rawValue.lowercased())...") // dynamic loading text
                                 .padding(.top)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        charactersList
+                        contentList 
                     }
                 
                 case .loaded:
-                    if vm.characters.isEmpty {
+                    if !vm.hasResults {
                         VStack(spacing: 16) {
-                            Image(systemName: "person.3")
+                            Image(systemName: iconForContentType)
                                 .font(.system(size: 50))
                                 .foregroundColor(.gray)
                             
                             if vm.searchText.isEmpty {
-                                Text("No characters found")
+                                Text("No \(vm.selectedContentType.rawValue.lowercased()) found") // Dynamic text
                                     .font(.title2)
                                     .bold()
                             } else {
@@ -81,17 +86,17 @@ struct CharactersView: View {
                                     .font(.title2)
                                     .bold()
                                 
-                                Text("Try searching for a different character name")
+                                Text("Try searching for a different \(vm.selectedContentType.rawValue.lowercased().dropLast()) name") // Dynamic text
                                     .foregroundColor(.secondary)
                             }
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        charactersList
+                        contentList 
                     }
                 
                 case .failed(let message):
-                    if vm.characters.isEmpty {
+                    if !vm.hasResults {
                         VStack(spacing: 16) {
                             Image(systemName: "exclamationmark.triangle")
                                 .font(.system(size: 50))
@@ -115,7 +120,7 @@ struct CharactersView: View {
                         .padding()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        charactersList
+                        contentList
                     }
                 }
                 
@@ -131,43 +136,121 @@ struct CharactersView: View {
         }
     }
     
-    private var charactersList: some View {
+    private var contentList: some View {
         VStack {
-            // List of Characters
-            List(vm.characters) { character in
-                NavigationLink(destination: DetailView(character: character)) {
-                    HStack {
-                        AsyncImage(url: URL(string: character.image)) { image in
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            Rectangle()
-                                .fill(Color.gray.opacity(0.3))
-                        }
-                        .frame(width: 60, height: 60)
-                        .clipShape(Circle())
-                        
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(character.name)
-                                .font(.headline)
-                                .lineLimit(1)
+            // List of Items
+            List {
+                switch vm.selectedContentType {
+                case .characters:
+                    ForEach(vm.characters) { character in
+                        NavigationLink(destination: DetailView(character: character)) {
+                            HStack {
+                                AsyncImage(url: URL(string: character.image)) { image in
+                                    image
+                                        .resizable()
+                                        .aspectRatio(contentMode: .fill)
+                                } placeholder: {
+                                    Rectangle()
+                                        .fill(Color.gray.opacity(0.3))
+                                }
+                                .frame(width: 60, height: 60)
+                                .clipShape(Circle())
+                                
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(character.name)
+                                        .font(.headline)
+                                        .lineLimit(1)
+                                    
+                                    Text("\(character.species) • \(character.status)")
+                                        .font(.subheadline)
+                                        .foregroundColor(.secondary)
+                                }
+                                
+                                Spacer()
                             
-                            Text("\(character.species) • \(character.status)")
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
-                        }
-                        
-                        Spacer()
-                        
-                        // Note indicator
-                        if ((UserDefaults.standard.string(forKey: "rm_note_\(character.id)")?.isEmpty) == nil) {
-                            Image(systemName: "note.text")
-                                .foregroundColor(.blue)
-                                .font(.caption)
+                                if !CharacterNotes.load(for: character.id).isEmpty {
+                                    Image(systemName: "note.text")
+                                        .foregroundColor(.blue)
+                                        .font(.caption)
+                                }
+                            }
+                            .padding(.vertical, 4)
                         }
                     }
-                    .padding(.vertical, 4)
+                    
+                case .episodes:
+                    ForEach(vm.episodes) { episode in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(episode.name)
+                                        .font(.headline)
+                                        .lineLimit(2)
+                                    
+                                    Text(episode.episode)
+                                        .font(.subheadline)
+                                        .foregroundColor(.blue)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 2)
+                                        .background(Color.blue.opacity(0.1))
+                                        .cornerRadius(8)
+                                }
+                                
+                                Spacer()
+                                
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text(formatDate(episode.airDate))
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    
+                                    Text("\(episode.characters.count) characters")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    
+                case .locations:
+                    ForEach(vm.locations) { location in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(location.name)
+                                        .font(.headline)
+                                        .lineLimit(2)
+                                    
+                                    HStack(spacing: 8) {
+                                        Text(location.type)
+                                            .font(.caption)
+                                            .foregroundColor(.white)
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(Color.green)
+                                            .cornerRadius(4)
+                                        
+                                        Text(location.dimension)
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                }
+                                
+                                Spacer()
+                                
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Image(systemName: "person.2")
+                                        .foregroundColor(.secondary)
+                                        .font(.caption)
+                                    
+                                    Text("\(location.residents.count)")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
                 }
             }
             .refreshable {
@@ -176,7 +259,7 @@ struct CharactersView: View {
                 }
             }
             
-            // Pagination Controls
+            // Pagination
             HStack {
                 Button("Previous") {
                     Task {
@@ -208,17 +291,42 @@ struct CharactersView: View {
         }
     }
     
+    // Helper computed property
+    private var iconForContentType: String {
+        switch vm.selectedContentType {
+        case .characters:
+            return "person.3"
+        case .episodes:
+            return "tv"
+        case .locations:
+            return "globe"
+        }
+    }
+    
+    // Helper function for formatting episode dates
+    private func formatDate(_ dateString: String) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMMM d, yyyy"
+        
+        if let date = formatter.date(from: dateString) {
+            formatter.dateFormat = "MMM d, yyyy"
+            return formatter.string(from: date)
+        }
+        
+        return dateString
+    }
+    
     private var currentPage: Int {
         guard let info = vm.info else { return 1 }
         
         let resultsPerPage = 20
-        let totalResults = vm.characters.count
+        let totalResults = vm.resultCount
         
         // Calculation of basic position
         if info.prev == nil {
             return 1
         } else {
-            // Extract page number from next/prev URLs if available
+            
             if let nextURL = info.next,
                let components = URLComponents(string: nextURL),
                let pageQuery = components.queryItems?.first(where: { $0.name == "page" }),
@@ -236,5 +344,3 @@ struct CharactersView: View {
 #Preview {
     CharactersView()
 }
-
-

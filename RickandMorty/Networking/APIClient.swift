@@ -21,6 +21,7 @@ struct APIClient {
         return data
     }
     
+    // Characters
     func fetchCharacters(page: Int, name: String?) async throws -> CharactersResponse {
         var items: [URLQueryItem] = []
         items.append(URLQueryItem(name: "page", value: String(page)))
@@ -31,5 +32,31 @@ struct APIClient {
         let data = try await get("character", query: items)
         let dec = JSONDecoder()
         return try dec.decode(CharactersResponse.self, from: data)
+    }
+    
+    // Episode
+    func fetchEpisodes(page: Int, name: String?) async throws -> EpisodesResponse {
+        var items: [URLQueryItem] = []
+        items.append(URLQueryItem(name: "page", value: String(page)))
+        if let name = name, !name.isEmpty {
+            items.append(URLQueryItem(name: "name", value: name))
+        }
+        
+        let data = try await get("episode", query: items)
+        let dec = JSONDecoder()
+        return try dec.decode(EpisodesResponse.self, from: data)
+    }
+    
+    // Locations
+    func fetchLocations(page: Int, name: String?) async throws -> LocationsResponse {
+        var items: [URLQueryItem] = []
+        items.append(URLQueryItem(name: "page", value: String(page)))
+        if let name = name, !name.isEmpty {
+            items.append(URLQueryItem(name: "name", value: name))
+        }
+        
+        let data = try await get("location", query: items)
+        let dec = JSONDecoder()
+        return try dec.decode(LocationsResponse.self, from: data)
     }
 }
